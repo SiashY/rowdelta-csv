@@ -35,3 +35,25 @@ test('CLI returns JSON and optional nonzero status for changes', () => {
   assert.equal(JSON.parse(result.stdout).changed[0].id,'001');
 });
 test('invalid arguments fail separately', () => assert.equal(cli('--ignore','sku').status,2));
+
+import { readFileSync } from 'node:fs';
+import { Script } from 'node:vm';
+
+test('offline page uses the CLI comparison logic and valid JavaScript', () => {
+  const read = name => readFileSync(new URL(name, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  const html = read('index.html');
+  const script = html.split('<script>')[1].split('</script>')[0];
+  new Script(script);
+  const shared = script.split('// BEGIN SHARED CSV')[1].split('// END SHARED CSV')[0].trim();
+  const source = read('rowdelta.mjs');
+  assert.equal(shared, source.slice(source.indexOf('export function parseCSV'), source.indexOf('const usage')).replaceAll('export function', 'function').trim());
+});
+
+test('identical input has no differences', () => {
+  const text = 'id,name\n01,小林\n02,Zoë';
+  assert.deepEqual(compare(text,text,'id'), {key:'id',added:[],removed:[],changed:[],unchanged:2});
+});
+
+test('duplicate IDs in the after file report the source', () => {
+  assert.throws(() => compare('id','id\n4\n4','id'), /After file: Duplicate key/);
+});

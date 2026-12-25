@@ -2,9 +2,19 @@
 
 Compare two CSV snapshots by a unique column. Find stock changes, new members or missing records even when a spreadsheet has been sorted or its columns rearranged.
 
-Runs offline with Node.js 22 or newer. No package installation, accounts or uploads.
+Runs offline in your browser or with Node.js 22 or newer. No package installation, accounts or uploads.
 
-## Try it
+## Try it in your browser
+
+**[Download the comparison tool](https://github.com/SiashY/rowdelta-csv/releases/latest/download/index.html)** and open `index.html` in your browser. The sample runs immediately. No Node.js required. You can also [download the ZIP](https://github.com/SiashY/rowdelta-csv/archive/refs/heads/main.zip), extract it and open the same file.
+
+1. Choose your before and after CSVs. Both stay on your computer.
+2. Pick a unique column under **Match by**. Ignore fields like export timestamps, then click **Compare rows**.
+3. Filter by ID to inspect a record. The table shows up to 200 matching differences. **Download JSON** saves the entire report, including unfiltered rows and all fields of added or removed records.
+
+[Report a problem or suggest an improvement](https://github.com/SiashY/rowdelta-csv/issues/new). What were you comparing, which column identified a record, and what result did you expect? Use fictional examples and keep private files out of public issues.
+
+## Try the CLI
 
 Download and extract the repository, open a terminal in the extracted folder and run:
 
@@ -40,7 +50,7 @@ Use UTF-8, comma-separated files with the same set of unique, nonblank headers. 
 
 ## Contributing
 
-Run `node --test` from the project folder. For a bug report, include two small synthetic CSVs, the command, your Node version and the expected result. Please keep personal data out of issues and pull requests. For changes, add a regression test and update the examples if output changes.
+Keep the shared CSV functions in `index.html` and `rowdelta.mjs` identical, dropping the module exports in HTML. Run `node --test` from the project folder. For a bug report, include two small synthetic CSVs, the command, your Node version and the expected result. Please keep personal data out of issues and pull requests. For changes, add a regression test and update the examples if output changes.
 
 Potential contributions include tab-separated files and keys spanning multiple columns. Open an issue to discuss the command syntax first.
 

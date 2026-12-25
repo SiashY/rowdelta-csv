@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RowDelta CSV · Compare two CSV files by ID</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1030px;padding:0 24px 40px;background:#f6f7f3;color:#172f31;font:16px/1.5 system-ui,sans-serif}
+header,footer,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding:23px 0;border-bottom:1px solid #cfd9d3}
+header strong{font-size:21px;letter-spacing:-.7px}
+header strong:before{content:"Δ";display:inline-block;background:#134f49;color:#caffae;padding:2px 10px;margin-right:9px;border-radius:8px}
+small,footer,p{color:#496461}
+h1{font-size:clamp(30px,5vw,48px);line-height:1.1;letter-spacing:-.045em;margin:36px 0 10px}
+p{margin:0 0 22px}
+.pair,.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.panel,.stat,.scroll{border:1px solid #d4dfd9;background:white;border-radius:12px}
+.panel{padding:16px}
+button,select,input{font:inherit;max-width:100%;color:inherit}
+button,select,input[type=search],input::file-selector-button{padding:9px 14px;border:1px solid #b8cbc5;background:white;border-radius:8px;cursor:pointer}
+input[type=file]{display:block;font-size:14px;margin:12px 0 0}
+input::file-selector-button{margin-right:10px;background:#edf5ee;color:#134f49}
+button:hover,input::file-selector-button:hover{background:#dfeee6}
+button.primary{background:#13584f;color:white;font-weight:650;border-color:#13584f}
+button.primary:hover{background:#103e39}
+button:disabled{opacity:.55;cursor:default}
+.bar{margin:18px 0}
+.bar label{min-width:0}
+select{max-width:min(100%,280px)}
+.stats{grid-template-columns:repeat(4,1fr);margin-bottom:16px}
+.stat{padding:13px 17px;font-size:14px}
+.stat b{font-size:28px;display:block;font-variant-numeric:tabular-nums}
+.stat:first-child{background:#e2f4e8;color:#125440}
+.stat:nth-child(2){background:#ffebe4;color:#8e3524}
+.stat:nth-child(3){background:#fff3ce;color:#704600}
+.scroll{overflow:auto;max-height:460px}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}
+td,th{padding:12px 16px;border-bottom:1px solid #e4eae6;min-width:105px;white-space:pre-wrap;overflow-wrap:anywhere}
+th{position:sticky;top:0;background:#eaf0ed}
+td:nth-child(2){font-family:monospace}
+footer{margin-top:32px;font-size:14px}
+a{color:#12594f}
+#error{color:#a12618;font-weight:600}
+#ignored label{display:inline-block;margin-right:18px}
+summary{cursor:pointer}
+@media(max-width:620px){.pair{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}body{padding:0 14px 28px}.bar{gap:9px}header{padding:16px 0}}
+</style>
+<header><strong>RowDelta CSV</strong><small>Local processing · No uploads</small></header>
+<main>
+<h1>What changed between exports?</h1>
+<p>Match rows by a unique column, even if someone sorted the spreadsheet.</p>
+<div class="pair">
+<label class="panel"><b>01 &nbsp; Before</b><input type="file" id="before" accept=".csv,text/csv"></label>
+<label class="panel"><b>02 &nbsp; After</b><input type="file" id="after" accept=".csv,text/csv"></label>
+</div>
+<div class="bar"><label><b>Match by</b> &nbsp;<select id="key"></select></label>
+<button id="demo">Use sample files</button><button id="go" class="primary">Compare rows</button></div>
+<details><summary>Ignore columns</summary><div id="ignored"></div></details>
+<div role="alert" id="error"></div>
+<div class="bar"><strong id="status" role="status"></strong><button id="save" hidden>Download JSON</button></div>
+<section id="results" hidden>
+<div id="stats" class="stats"></div>
+<div class="bar"><label>Filter by ID &nbsp;<input type="search" id="find" placeholder="e.g. 001"></label><small id="count"></small></div>
+<div class="scroll" tabindex="0" aria-label="Differences">
+<table><thead><tr><th>Change</th><th>ID</th><th>Column</th><th>Before</th><th>After</th></tr></thead><tbody id="changes"></tbody></table>
+</div>
+</section>
+<p><small>Use UTF-8 CSVs with matching headers and unique IDs. Values are compared as text. Both files must fit in memory.</small></p>
+</main>
+<footer><span>RowDelta CSV · MIT</span><a href="https://github.com/SiashY/rowdelta-csv">Source &amp; CLI</a><a href="https://github.com/SiashY/rowdelta-csv/issues/new">Share feedback on GitHub ↗</a></footer>
+<script>
+'use strict';
+// BEGIN SHARED CSV
+function parseCSV(input) {
+  const text = input.replace(/^\uFEFF/, '');
+  const rows = [];
+  let row = [], value = '', quoted = false, closed = false;
+
+  function endField() {
+    row.push(value);
+    value = '';
+    closed = false;
+  }
+
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c !== '"') value += c;
+      else if (text[i + 1] === '"') { value += '"'; i++; }
+      else { quoted = false; closed = true; }
+    } else if (c === ',') {
+      endField();
+    } else if (c === '\r' || c === '\n') {
+      if (row.length || value || closed) {
+        endField();
+        rows.push(row);
+        row = [];
+      }
+      if (c === '\r' && text[i + 1] === '\n') i++;
+    } else if (closed || (c === '"' && value)) {
+      throw new Error('Unexpected character at position ' + (i + 1));
+    } else if (c === '"') quoted = true;
+    else value += c;
+  }
+  if (quoted) throw new Error('Unclosed quoted field');
+  if (row.length || value || closed) {
+    endField();
+    rows.push(row);
+  }
+  return rows;
+}
+
+function indexCSV(text, key) {
+  const [headers, ...rows] = parseCSV(text);
+  if (!headers || headers.some(h => !h.trim())) throw new Error('Missing header');
+  if (new Set(headers).size !== headers.length) throw new Error('Duplicate header');
+  if (!headers.includes(key)) throw new Error('Missing key column ' + JSON.stringify(key));
+  const records = new Map();
+  for (const [i, cells] of rows.entries()) {
+    if (cells.length !== headers.length) throw new Error('Wrong field count in data row ' + (i + 1));
+    const record = Object.fromEntries(headers.map((h, j) => [h, cells[j]]));
+    const id = record[key];
+    if (!id.trim()) throw new Error('Blank key in data row ' + (i + 1));
+    if (records.has(id)) throw new Error('Duplicate key ' + JSON.stringify(id));
+    records.set(id, record);
+  }
+  return { headers, records };
+}
+
+function compare(before, after, key, ignore = []) {
+  const [old, current] = [before, after].map((data, i) => {
+    try { return indexCSV(data, key); }
+    catch (error) { throw new Error((i ? 'After' : 'Before') + ' file: ' + error.message); }
+  });
+  if (old.headers.length !== current.headers.length ||
+      old.headers.some(h => !current.headers.includes(h))) {
+    throw new Error('Column names differ between files');
+  }
+  for (const h of ignore) {
+    if (h === key || !old.headers.includes(h)) throw new Error('Cannot ignore ' + JSON.stringify(h));
+  }
+  const fields = old.headers.filter(h => h !== key && !ignore.includes(h));
+  const result = { key, added: [], removed: [], changed: [], unchanged: 0 };
+  for (const [id, row] of old.records) {
+    const next = current.records.get(id);
+    if (!next) { result.removed.push(row); continue; }
+    const edits = fields.filter(h => row[h] !== next[h])
+      .map(column => ({ column, before: row[column], after: next[column] }));
+    if (edits.length) result.changed.push({ id, edits });
+    else result.unchanged++;
+  }
+  for (const [id, row] of current.records) {
+    if (!old.records.has(id)) result.added.push(row);
+  }
+  return result;
+}
+// END SHARED CSV
+const el = id => document.getElementById(id);
+const inputs = [el('before'),el('after')];
+const samples = ["sku,item,stock\n001,Notebook,12\n002,\"Pen, blue\",8\n003,Eraser,4\n","item,sku,stock\nEraser,003,4\nNotebook,001,9\nRuler,004,6\n"];
+let files, report, generation = 0, sample;
+function clearReport() {
+  report = null;
+  el('results').hidden = el('save').hidden = true;
+  el('changes').replaceChildren();
+  el('error').textContent = el('status').textContent = el('find').value = '';
+}
+function options() {
+  clearReport();
+  const container = el('ignored');
+  container.replaceChildren();
+  for (const opt of el('key').options) {
+    if (opt.value === el('key').value) continue;
+    const label = document.createElement('label');
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.value = opt.value;
+    label.append(check, opt.value);
+    container.append(label);
+  }
+  el('status').textContent = 'Ready to compare';
+}
+async function load(isSample) {
+  const token = ++generation;
+  clearReport();
+  files = null;
+  sample = isSample;
+  el('go').disabled = true;
+  el('key').replaceChildren();
+  el('ignored').replaceChildren();
+  if (sample) inputs.forEach(input => input.value = '');
+  else if (inputs.some(input => !input.files.length)) {
+    el('status').textContent = 'Choose both CSV files to continue.';
+    return;
+  }
+  try {
+    el('status').textContent = 'Reading files…';
+    const data = sample ? samples : await Promise.all(inputs.map(async input =>
+      new TextDecoder('utf-8', { fatal: true }).decode(await input.files[0].arrayBuffer())));
+    if (token !== generation) return;
+    const [a,b] = data.map(text => parseCSV(text)[0]);
+    if (!a || !b || a.some(h => !h.trim()) || new Set(a).size !== a.length ||
+        a.length !== b.length || a.some(h => !b.includes(h)))
+      throw new Error('Both files need the same unique, nonblank column names.');
+    for (const h of a) el('key').add(new Option(h,h));
+    el('key').value = a.find(h => /^(id|sku)$/i.test(h)) || a[0];
+    files = data;
+    el('go').disabled = false;
+    options();
+    runComparison();
+  } catch (err) {
+    if (token === generation) {
+      el('status').textContent = '';
+      el('error').textContent = err.message;
+    }
+  }
+}
+function runComparison() {
+  clearReport();
+  if (!files) return;
+  try {
+    const ignored = [...el('ignored').querySelectorAll(':checked')].map(c => c.value);
+    report = compare(...files, el('key').value, ignored);
+    el('status').textContent = (sample ? 'Sample inventory' : 'Your files') + ' · matched by ' + report.key;
+    el('stats').replaceChildren();
+    for (const name of ['added','removed','changed','unchanged']) {
+      const card = document.createElement('div');
+      card.className = 'stat';
+      const value = document.createElement('b');
+      value.textContent = name === 'unchanged' ? report[name] : report[name].length;
+      card.append(value,name[0].toUpperCase()+name.slice(1));
+      el('stats').append(card);
+    }
+    el('results').hidden = el('save').hidden = false;
+    draw();
+  } catch (err) { el('error').textContent = err.message; }
+}
+function draw() {
+  const rows = el('changes');
+  rows.replaceChildren();
+  let total = 0;
+  const query = el('find').value.toLowerCase();
+  function line(kind,id,column,before,after) {
+    if (!id.toLowerCase().includes(query) || ++total > 200) return;
+    const tr = rows.insertRow();
+    for (const text of [kind,id,column,before,after]) tr.insertCell().textContent = text === '' ? '""' : text;
+  }
+  for (const {id, edits} of report.changed)
+    for (const e of edits) line('Changed',id,e.column,e.before,e.after);
+  for (const kind of ['Added','Removed']) {
+    for (const row of report[kind.toLowerCase()]) {
+      if (total >= 200) { if (row[report.key].toLowerCase().includes(query)) total++; continue; }
+      const data = JSON.stringify(row);
+      line(kind,row[report.key],'Whole row',kind === 'Removed' ? data : '—',kind === 'Added' ? data : '—');
+    }
+  }
+  el('count').textContent = total ? 'Showing ' + Math.min(200,total) + ' of ' + total + ' differences' :
+    (query ? 'No matching differences' : 'No differences');
+}
+el('save').onclick = () => {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
+  link.download = 'rowdelta.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+};
+inputs.forEach(input => input.onchange = () => load(false));
+el('demo').onclick = () => load(true);
+el('go').onclick = runComparison;
+el('key').onchange = options;
+el('ignored').onchange = clearReport;
+el('find').oninput = draw;
+load(true);
+</script>
+</html>
