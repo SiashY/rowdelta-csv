@@ -2,11 +2,13 @@
 
 Compare two CSV snapshots by a unique column. Find stock changes, new members or missing records even when a spreadsheet has been sorted or its columns rearranged.
 
-Runs offline in your browser or with Node.js 22 or newer. No package installation, accounts or uploads.
+**[Try the live demo](https://siashy.github.io/rowdelta-csv/)** · [Download for offline use](https://github.com/SiashY/rowdelta-csv/releases/latest/download/index.html) · [Use the CLI](#try-the-cli)
 
 ## Try it in your browser
 
-**[Download the comparison tool](https://github.com/SiashY/rowdelta-csv/releases/latest/download/index.html)** and open `index.html` in your browser. The sample runs immediately. No Node.js required. You can also [download the ZIP](https://github.com/SiashY/rowdelta-csv/archive/refs/heads/main.zip), extract it and open the same file.
+Open the [live demo](https://siashy.github.io/rowdelta-csv/) and filter by ID `001` to see the notebook stock change from 12 to 9. No account or installation required. Your CSV files stay in your browser.
+
+For offline use, download `index.html` from the link above and open it in your browser.
 
 1. Choose your before and after CSVs. Both stay on your computer.
 2. Pick a unique column under **Match by**. Ignore fields like export timestamps, then click **Compare rows**.
@@ -16,7 +18,7 @@ Runs offline in your browser or with Node.js 22 or newer. No package installatio
 
 ## Try the CLI
 
-Download and extract the repository, open a terminal in the extracted folder and run:
+With Node.js 22 or newer installed, [download the ZIP](https://github.com/SiashY/rowdelta-csv/archive/refs/heads/main.zip), extract it, open a terminal in the extracted folder and run:
 
 ```sh
 node rowdelta.mjs examples/before.csv examples/after.csv --key sku
